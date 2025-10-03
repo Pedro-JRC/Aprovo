@@ -1,0 +1,114 @@
+@page "/settings"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Aprovo.Client.Shared.AppLayout
+@inject Aprovo.Client.Services.ThemeService Theme
+@inject Aprovo.Client.Services.InfoApi Info
+@inject Aprovo.Client.Services.PushApi Push
+@inject IJSRuntime JS
+@inject Aprovo.Client.Services.ToastService Toast
+
+<h4>Ajustes</h4>
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="card p-3 h-100">
+            <h5 class="mb-3">Apariencia</h5>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="darkSwitch" @bind="isDark" @bind:after="OnBindChange">
+                <label class="form-check-label" for="darkSwitch">Modo oscuro</label>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="card p-3 h-100">
+            <h5 class="mb-3">Notificaciones</h5>
+            @if (pushEndpoint is null)
+            {
+                <button class="btn btn-outline-primary" @onclick="EnablePush"><i class="bi bi-bell me-1"></i>Activar notificaciones</button>
+            }
+            else
+            {
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-success"><i class="bi bi-bell"></i> Activas</span>
+                    <button class="btn btn-outline-danger" @onclick="DisablePush">Desactivar</button>
+                </div>
+                <div class="text-muted small mt-2 text-break">@pushEndpoint</div>
+            }
+            <div class="text-muted small mt-2">Recibe alertas cuando cambien tus solicitudes.</div>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="card p-3">
+            <h5 class="mb-2">Información de la aplicación</h5>
+            @if (info is null)
+            {
+                <div class="text-muted">Cargando...</div>
+            }
+            else
+            {
+                <div class="row g-2">
+                    <div class="col-12 col-md-3"><b>App:</b> @info.App</div>
+                    <div class="col-12 col-md-3"><b>Versión:</b> @info.Version</div>
+                    <div class="col-12 col-md-3"><b>Framework:</b> @info.Framework</div>
+                    <div class="col-12 col-md-3"><b>Servidor:</b> @info.OS</div>
+                </div>
+                <div class="text-muted small mt-2">UTC: @info.TimeUtc.ToString("u")</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    bool isDark;
+    Aprovo.Client.Services.InfoApi.InfoDto? info;
+    string? pushEndpoint;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isDark = (await Theme.GetAsync()) == "dark";
+        info = await Info.GetAsync();
+        var sub = await JS.InvokeAsync<object?>("aprovo.getSubscription");
+        if (sub is not null)
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(sub);
+            var doc = System.Text.Json.JsonDocument.Parse(json);
+            pushEndpoint = doc.RootElement.GetProperty("endpoint").GetString();
+        }
+    }
+
+    async Task OnBindChange() => await Theme.SetAsync(isDark ? "dark" : "light");
+
+    async Task EnablePush()
+    {
+        try
+        {
+            var key = await Push.GetPublicKeyAsync();
+            if (key?.publicKey is null || key.publicKey == string.Empty)
+            { Toast.Warning("Push no configurado"); return; }
+            var sub = await JS.InvokeAsync<object>("aprovo.subscribePush", key.publicKey);
+            if (sub is null) { Toast.Warning("Permiso denegado"); return; }
+            var dict = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.Nodes.JsonObject>(System.Text.Json.JsonSerializer.Serialize(sub));
+            if (dict is null) { Toast.Error("Error de suscripción"); return; }
+            var dto = new Aprovo.Client.Services.PushApi.SubscribeDto(dict["endpoint"]!.ToString()!, dict["p256dh"]!.ToString()!, dict["auth"]!.ToString()!);
+            if (await Push.SubscribeAsync(dto)) { pushEndpoint = dto.Endpoint; Toast.Success("Notificaciones activadas"); }
+            else Toast.Error("No se pudo activar");
+        }
+        catch { Toast.Error("Error activando notificaciones"); }
+    }
+
+    async Task DisablePush()
+    {
+        try
+        {
+            var sub = await JS.InvokeAsync<object?>("aprovo.getSubscription");
+            if (sub is null) { pushEndpoint = null; return; }
+            var json = System.Text.Json.JsonSerializer.Serialize(sub);
+            var doc = System.Text.Json.JsonDocument.Parse(json);
+            var endpoint = doc.RootElement.GetProperty("endpoint").GetString();
+            var okSw = await JS.InvokeAsync<bool>("aprovo.unsubscribePush");
+            var okSrv = !string.IsNullOrEmpty(endpoint) ? await Push.UnsubscribeAsync(endpoint!) : true;
+            if (okSw && okSrv) { pushEndpoint = null; Toast.Info("Notificaciones desactivadas"); }
+            else { Toast.Error("No se pudieron desactivar"); }
+        }
+        catch { Toast.Error("Error desactivando notificaciones"); }
+    }
+}

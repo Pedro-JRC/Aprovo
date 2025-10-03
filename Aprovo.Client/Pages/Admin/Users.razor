@@ -1,0 +1,246 @@
+@using Microsoft.AspNetCore.Components.Forms
+@page "/admin/users"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Supervisor")]
+@layout Aprovo.Client.Shared.AppLayout
+@inject Aprovo.Client.Services.AdminApi Api
+@inject Aprovo.Client.Services.ToastService Toast
+@inject NavigationManager Nav
+@inject HttpClient Http
+
+<h4 class="mb-3 page-title d-flex align-items-center justify-content-between">
+  <span>Usuarios</span>
+  <button class="btn btn-primary" @onclick="(() => showCreate = true)"><i class="bi bi-person-plus me-1"></i>Crear usuario</button>
+</h4>
+
+<!-- Modal crear usuario -->
+@if (showCreate)
+{
+  <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,.5);">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Crear usuario</h5>
+          <button type="button" class="btn-close" @onclick="(() => showCreate = false)"></button>
+        </div>
+        <div class="modal-body">
+          <EditForm Model="newUser" OnValidSubmit="CreateUser">
+            <DataAnnotationsValidator />
+            <div class="mb-2">
+              <label class="form-label">Nombre completo</label>
+              <InputText @bind-Value="newUser.FullName" class="form-control" />
+            </div>
+            <div class="mb-2">
+              <label class="form-label">Email</label>
+              <InputText @bind-Value="newUser.Email" class="form-control" />
+            </div>
+            <div class="mb-2">
+              <label class="form-label">Contraseña</label>
+              <InputText @bind-Value="newUser.Password" class="form-control" type="password" />
+            </div>
+            <div class="mb-2">
+              <label class="form-label d-block">Roles</label>
+              <div class="d-flex flex-wrap gap-2">
+                @foreach (var r in availableRoles)
+                {
+                  <label class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" checked="@newUser.Roles.Contains(r)" @onchange="(e => ToggleNewUserRole(r, e.Value))" />
+                    <span class="form-check-label">@r</span>
+                  </label>
+                }
+              </div>
+            </div>
+          </EditForm>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" @onclick="(() => showCreate = false)">Cerrar</button>
+          <button type="button" class="btn btn-primary" @onclick="CreateUser">Crear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Usuario</th><th>Email</th><th>Roles</th><th>Permisos</th><th></th></tr></thead>
+      <tbody>
+        @foreach (var u in users)
+        {
+          var roleDerived = userRolePerms[u.Id];
+          <tr>
+            <td>@u.UserName</td>
+            <td>@u.Email</td>
+            <td>
+              @if (!editing[u.Id])
+              {
+                <div class="d-flex flex-wrap gap-1">
+                  @foreach (var r in userRoles[u.Id]) { <span class="badge bg-light text-dark">@r</span> }
+                </div>
+              }
+              else
+              {
+                <div class="d-flex flex-wrap gap-2">
+                  @foreach (var r in availableRoles)
+                  {
+                    <label class="form-check form-check-inline">
+                      <input class="form-check-input" type="checkbox" checked="@userRoles[u.Id].Contains(r)" @onchange="(e => ToggleRole(u.Id, r, e.Value))" />
+                      <span class="form-check-label">@r</span>
+                    </label>
+                  }
+                </div>
+              }
+            </td>
+            <td>
+              @if (!editing[u.Id])
+              {
+                <div class="d-flex flex-wrap gap-1">
+                  @foreach (var key in u.EffectivePermissions)
+                  {
+                    var label = permByKey.TryGetValue(key, out var pv) ? pv.Label : key;
+                    <span class="badge bg-secondary">@label</span>
+                  }
+                </div>
+              }
+              else
+              {
+                <div class="mb-2"><input class="form-control form-control-sm" placeholder="Buscar permiso..." @bind="permSearch" @bind:event="oninput" /></div>
+                @foreach (var group in permGroups)
+                {
+                  var list = string.IsNullOrWhiteSpace(permSearch) ? group.Value : group.Value.Where(p => p.Label.Contains(permSearch, StringComparison.OrdinalIgnoreCase)).ToList();
+                  if (list.Count == 0) { continue; }
+                  <div class="mb-2">
+                    <div class="d-flex align-items-center mb-1">
+                      <strong class="me-2">@group.Key</strong>
+                      <button class="btn btn-sm btn-outline-secondary" @onclick="(() => ToggleGroup(u.Id, group.Key, true))">Seleccionar todo</button>
+                      <button class="btn btn-sm btn-outline-secondary ms-2" @onclick="(() => ToggleGroup(u.Id, group.Key, false))">Quitar todo</button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                      @foreach (var p in list)
+                      {
+                        var key = p.Key;
+                        var checkedVal = userPerms[u.Id].Contains(key) || roleDerived.Contains(key);
+                        var isRole = roleDerived.Contains(key);
+                        <label class="form-check form-check-inline">
+                          <input class="form-check-input" type="checkbox" checked="@checkedVal" disabled="@isRole" @onchange="(e => TogglePerm(u.Id, key, e.Value))" />
+                          <span class="form-check-label">@p.Label</span>
+                        </label>
+                      }
+                    </div>
+                  </div>
+                }
+              }
+            </td>
+            <td class="text-end">
+              @if (!editing[u.Id])
+              {
+                <button class="btn btn-sm btn-outline-primary" @onclick="(() => Edit(u.Id, true))">Editar</button>
+              }
+              else
+              {
+                <div class="btn-group">
+                  <button class="btn btn-sm btn-outline-secondary" @onclick="(() => SaveRoles(u))">Guardar roles</button>
+                  <button class="btn btn-sm btn-outline-primary" @onclick="(() => SavePerms(u))">Guardar permisos</button>
+                  <button class="btn btn-sm btn-outline-danger" @onclick="(() => Edit(u.Id, false))">Cerrar</button>
+                </div>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+@code {
+  bool showCreate = false;
+  List<AdminApi.UserVm> users = new();
+  List<AdminApi.PermissionVm> availablePerms = new();
+  List<string> availableRoles = new();
+  Dictionary<string, List<AdminApi.PermissionVm>> permGroups = new();
+  Dictionary<string, AdminApi.PermissionVm> permByKey = new();
+
+  Dictionary<string, bool> editing = new();
+  Dictionary<string, HashSet<string>> userRoles = new();
+  Dictionary<string, HashSet<string>> userPerms = new();
+  Dictionary<string, HashSet<string>> userRolePerms = new();
+
+  string permSearch = string.Empty;
+
+  class NewUser { public string? FullName { get; set; } public string Email { get; set; } = string.Empty; public string Password { get; set; } = string.Empty; public HashSet<string> Roles { get; set; } = new(); }
+  NewUser newUser = new();
+
+  protected override async Task OnInitializedAsync() => await Load();
+
+  async Task Load()
+  {
+    var rolesResp = await Api.GetRolesAsync() ?? new();
+    availableRoles = rolesResp.Select(r => r.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+    availablePerms = await Api.GetPermissionsAsync() ?? new();
+    permByKey = availablePerms.ToDictionary(p => p.Key, p => p);
+    permGroups = availablePerms
+      .GroupBy(p => p.Group)
+      .ToDictionary(g => g.Key, g => g.OrderBy(x => x.Label).ToList());
+
+    users = await Api.GetUsersAsync() ?? new();
+    editing = users.ToDictionary(u => u.Id, _ => false);
+    userRoles = users.ToDictionary(u => u.Id, u => new HashSet<string>(u.Roles));
+    userPerms = users.ToDictionary(u => u.Id, u => new HashSet<string>(u.DirectPermissions));
+    userRolePerms = users.ToDictionary(u => u.Id, u => new HashSet<string>(u.RolePermissions));
+  }
+
+  void Edit(string id, bool value) => editing[id] = value;
+
+  void ToggleRole(string id, string role, object? val)
+  {
+    var isChecked = val is bool b && b;
+    if (isChecked) userRoles[id].Add(role); else userRoles[id].Remove(role);
+  }
+
+  void TogglePerm(string id, string permKey, object? val)
+  {
+    var isChecked = val is bool b && b;
+    if (isChecked) userPerms[id].Add(permKey); else userPerms[id].Remove(permKey);
+  }
+
+  void ToggleGroup(string id, string group, bool select)
+  {
+    if (!permGroups.TryGetValue(group, out var list)) return;
+    foreach (var p in list) { if (select) userPerms[id].Add(p.Key); else userPerms[id].Remove(p.Key); }
+  }
+
+  void ToggleNewUserRole(string role, object? val)
+  {
+    var isChecked = val is bool b && b;
+    if (isChecked) newUser.Roles.Add(role); else newUser.Roles.Remove(role);
+  }
+
+  async Task CreateUser()
+  {
+    if (string.IsNullOrWhiteSpace(newUser.Email) || string.IsNullOrWhiteSpace(newUser.Password)) { Toast.Warning("Completa Email/Contraseña"); return; }
+    var ok = await ApiCreateFallbackAsync(newUser);
+    if (ok) { Toast.Success("Usuario creado"); showCreate = false; newUser = new(); await Load(); }
+    else { Toast.Error("No se pudo crear"); }
+  }
+
+  async Task<bool> ApiCreateFallbackAsync(NewUser nu)
+  {
+    try
+    {
+      var payload = new { Email = nu.Email, Password = nu.Password, FullName = nu.FullName, Roles = nu.Roles.ToArray() };
+      var resp = await Http.PostAsJsonAsync("/api/users", payload);
+      return resp.IsSuccessStatusCode;
+    }
+    catch { return false; }
+  }
+
+  async Task SaveRoles(AdminApi.UserVm u)
+  {
+    if (await Api.SetUserRolesAsync(u.Id, userRoles[u.Id])) { Toast.Success("Roles guardados"); await Load(); } else Toast.Error("Error");
+  }
+
+  async Task SavePerms(AdminApi.UserVm u)
+  {
+    if (await Api.SetUserPermissionsAsync(u.Id, userPerms[u.Id])) { Toast.Success("Permisos guardados"); await Load(); } else Toast.Error("Error");
+  }
+}

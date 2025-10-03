@@ -1,0 +1,109 @@
+@page "/tech"
+@inject Aprovo.Client.Services.RequestsApi Requests
+
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Aprovo.Client.Shared.AppLayout
+
+<h4 class="mb-3">Retiro y pruebas</h4>
+
+<section class="mb-4">
+    <h5>Listas para retirar</h5>
+    @if (ready is null)
+    {
+        <div class="text-muted">Cargando...</div>
+    }
+    else if (ready.Count == 0)
+    {
+        <div class="alert alert-info">No hay solicitudes listas.</div>
+    }
+    else
+    {
+        <div class="card p-3">
+            <ul class="list-group list-group-flush">
+                @foreach (var r in ready)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <b>#@r.Id</b>
+                            <div class="small text-muted">Ready: @r.ReadyAt?.ToLocalTime().ToString("g")</div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="(() => MarkPickedUp(r.Id))">Marcar retirado</button>
+                            <button class="btn btn-sm btn-primary" @onclick="(() => LoadRequest(r.Id))">Ingresar códigos</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</section>
+
+@if (current is not null)
+{
+    <section class="card p-3">
+        <h5 class="mb-3">Ingresar códigos: Solicitud #@current.Id</h5>
+        @foreach (var it in current.Items)
+        {
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-md-4">
+                    <label class="form-label">Descripción</label>
+                    <input class="form-control" value="@it.Description" disabled />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Cantidad</label>
+                    <input class="form-control" value="@it.Quantity" disabled />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Código institucional</label>
+                    <input class="form-control" @bind="it.InstitutionalCode" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Serie</label>
+                    <input class="form-control" @bind="it.SerialNumber" />
+                </div>
+            </div>
+        }
+        <div class="mt-3">
+            <button class="btn btn-primary" @onclick="SaveCodes">Guardar códigos</button>
+        </div>
+    </section>
+}
+
+@code {
+    List<Aprovo.Contracts.Dtos.ReadyMineRowDto> ready = new();
+    Aprovo.Contracts.Dtos.RequestDetailDto? current;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadReady();
+    }
+
+    async Task LoadReady()
+    {
+        ready = await Requests.ReadyMineAsync() ?? new();
+    }
+
+    async Task MarkPickedUp(int id)
+    {
+        if (await Requests.MarkPickedUpAsync(id))
+        {
+            await LoadReady();
+        }
+    }
+
+    async Task LoadRequest(int id)
+    {
+        current = await Requests.GetByIdAsync(id);
+    }
+
+    async Task SaveCodes()
+    {
+        if (current is null) return;
+        var payload = current.Items.Select(i => new Aprovo.Contracts.Dtos.EnterCodeDto { ItemId = i.Id, InstitutionalCode = i.InstitutionalCode, SerialNumber = i.SerialNumber }).ToList();
+        if (await Requests.EnterCodesAsync(current.Id, payload))
+        {
+            current = null;
+            await LoadReady();
+        }
+    }
+}

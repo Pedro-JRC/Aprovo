@@ -1,0 +1,14 @@
+@inject NavigationManager Nav
+@inject Aprovo.Client.Services.AuthApi Auth
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var me = await Auth.MeAsync();
+        var target = "/requests/mine";
+        if (me?.Roles?.Contains("Supervisor") == true) target = "/approvals";
+        else if (me?.Roles?.Contains("Almacen") == true) target = "/warehouse";
+        Nav.NavigateTo(target, true);
+    }
+}

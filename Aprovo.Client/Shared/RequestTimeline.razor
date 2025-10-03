@@ -1,0 +1,78 @@
+@* Línea de tiempo principal (moderna, con íconos, progreso y estados) *@
+@inherits ComponentBase
+
+<div class="stepper">
+    @for (var i = 0; i < Steps.Count; i++)
+    {
+        var s = Steps[i];
+        var isDone = i < CurrentIndex;
+        var isActive = i == CurrentIndex;
+        <div class="step @(isDone ? "done" : isActive ? "active" : null)">
+            <div class="bullet" title="@s.Label">
+                @if (!string.IsNullOrWhiteSpace(s.Icon))
+                {
+                    <i class="@s.Icon" aria-hidden="true"></i>
+                }
+                else
+                {
+                    <span>@(i+1)</span>
+                }
+            </div>
+            <div class="label">@s.Label</div>
+            @if (s.Timestamp.HasValue)
+            {
+                <div class="time">@s.Timestamp.Value.ToString("dd/MM/yyyy HH:mm")</div>
+            }
+        </div>
+    }
+</div>
+
+<div class="progress mt-2">
+    <div class="progress-bar" role="progressbar" style="width:@Progress%" aria-valuenow="@Progress" aria-valuemin="0" aria-valuemax="100"></div>
+</div>
+
+@if (ShowLegend && Steps?.Count > 0)
+{
+    <div class="legend mt-3">
+        @foreach (var s in Steps)
+        {
+            <div class="legend-item">
+                <span class="legend-dot"></span>
+                <span class="legend-text">@s.Label</span>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public List<TimelineStep> Steps { get; set; } = new();
+    [Parameter] public string? CurrentKey { get; set; }
+    [Parameter] public bool ShowLegend { get; set; } = false;
+
+    protected int CurrentIndex => Steps.Count == 0
+        ? 0
+        : Math.Max(0, Steps.FindIndex(s => s.Key == CurrentKey));
+
+    protected string Progress
+    {
+        get
+        {
+            if (Steps == null || Steps.Count <= 1) return "0%";
+            var percent = (int)Math.Round((double)CurrentIndex / (Steps.Count - 1) * 100);
+            percent = Math.Clamp(percent, 0, 100);
+            return $"{percent}%";
+        }
+    }
+
+    public class TimelineStep
+    {
+        public string Key { get; set; } = Guid.NewGuid().ToString("N");
+        public string Label { get; set; } = string.Empty;
+        /// <summary>
+        /// Clases del ícono (ej. "bi bi-box-seam" o "fa fa-box").
+        /// Requiere tener Bootstrap Icons o FontAwesome referenciado en el Layout.
+        /// </summary>
+        public string? Icon { get; set; }
+        public DateTime? Timestamp { get; set; }
+    }
+}

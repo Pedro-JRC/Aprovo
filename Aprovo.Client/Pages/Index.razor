@@ -1,0 +1,196 @@
+@page "/"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Aprovo.Client.Shared.AppLayout
+@inject Aprovo.Client.Services.DashboardApi Api
+@inject Aprovo.Client.Services.RealTimeService RT
+@inject Aprovo.Client.Services.AdminApi Admin
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<h4 class="mb-3">Dashboard</h4>
+
+<div class="card p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-3">
+            <label class="form-label">Desde</label>
+            <InputDate @bind-Value="fromDate" TValue="DateOnly?" class="form-control" />
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label">Hasta</label>
+            <InputDate @bind-Value="toDate" TValue="DateOnly?" class="form-control" />
+        </div>
+        @if (isPrivileged)
+        {
+            <div class="col-12 col-md-4">
+                <label class="form-label">Técnico</label>
+                <select class="form-select" @bind="technicianId">
+                    <option value="">(Todos)</option>
+                    @foreach (var u in users)
+                    {
+                        <option value="@u.Id">@u.UserName (@string.Join(',', u.Roles))</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="col-12 col-md-2 d-grid">
+            <button class="btn btn-primary" @onclick="ApplyFilters">Aplicar</button>
+        </div>
+    </div>
+</div>
+
+@if (data is null)
+{
+    <div class="text-muted">Cargando...</div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-12 col-md-4">
+            <div class="card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-muted small">Mis solicitudes</div>
+                        <div class="display-6">@data.Technician?.MineCount</div>
+                    </div>
+                    <i class="bi bi-list-check fs-1 text-primary"></i>
+                </div>
+                <div class="mt-2 d-flex gap-3 small text-muted">
+                    <div><span class="badge bg-success me-1"></span>Listas: @data.Technician?.MineReadyCount</div>
+                    <div><span class="badge bg-warning text-dark me-1"></span>En proceso: @data.Technician?.MineInProgressCount</div>
+                </div>
+                <div class="mt-3"><a href="/requests/mine">Ver todas</a></div>
+            </div>
+        </div>
+
+        @if (data.Approvals is not null)
+        {
+            <div class="col-12 col-md-4">
+                <div class="card p-3 h-100">
+                    <div class="text-muted small">Aprobaciones pendientes</div>
+                    <div class="display-6">@data.Approvals.PendingCount</div>
+                    <div class="mt-3"><a href="/approvals">Ir a aprobaciones</a></div>
+                </div>
+            </div>
+        }
+
+        @if (data.Warehouse is not null)
+        {
+            <div class="col-12 col-md-4">
+                <div class="card p-3 h-100">
+                    <div class="text-muted small">Almacén</div>
+                    <div class="d-flex gap-4 mt-2">
+                        <div><div class="h5 mb-0">@data.Warehouse.ApprovedCount</div><div class="small text-muted">Aprobadas</div></div>
+                        <div><div class="h5 mb-0">@data.Warehouse.SearchingCount</div><div class="small text-muted">En búsqueda</div></div>
+                        <div><div class="h5 mb-0">@data.Warehouse.ExitReadyCount</div><div class="small text-muted">Salida lista</div></div>
+                    </div>
+                    <div class="mt-3"><a href="/warehouse">Ir a almacén</a></div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="row g-3 mt-1">
+        <div class="col-12 col-lg-6">
+            <div class="card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Distribución de estados</h5>
+                    <div class="text-muted small">En vivo</div>
+                </div>
+                <div class="mt-2"><canvas id="statusChart" height="160"></canvas></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="card p-3 h-100">
+                <h5 class="mb-3">Actividad por día</h5>
+                <div class="mt-2"><canvas id="seriesChart" height="160"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card p-3 mt-4">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Recientes</h5>
+            <div class="text-muted small">Actualiza en vivo</div>
+        </div>
+        <div class="table-responsive mt-2">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>#</th><th>Estado</th><th>Creada</th><th>Notas</th></tr></thead>
+                <tbody>
+                @foreach (var r in data.RecentRequests)
+                {
+                    <tr class="clickable" @onclick="(() => GoTo(r.Id))">
+                        <td>@r.Id</td>
+                        <td><span class="badge @StatusClass(r.Status)">@r.Status</span></td>
+                        <td>@r.CreatedAt.ToLocalTime().ToString("g")</td>
+                        <td>@r.Notes</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    Aprovo.Contracts.Dtos.DashboardDto? data;
+    bool _pendingCharts;
+    bool isPrivileged;
+    string? technicianId;
+    List<Aprovo.Client.Services.AdminApi.UserVm> users = new();
+    DateOnly? fromDate;
+    DateOnly? toDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RT.StartAsync();
+        RT.OnRequestCreated += async _ => await Load();
+        RT.OnRequestUpdated += async _ => await Load();
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pendingCharts && data is not null)
+        {
+            _pendingCharts = false;
+            var labels = data.StatusCounts.Keys.ToArray();
+            var values = data.StatusCounts.Values.Select(v => (double)v).ToArray();
+            await JS.InvokeVoidAsync("dashboardCharts.renderStatus", "statusChart", labels, values);
+            var sLabels = data.Series.Select(p => p.Date.ToString("MM-dd")).ToArray();
+            var created = data.Series.Select(p => (double)p.Created).ToArray();
+            var completed = data.Series.Select(p => (double)p.Completed).ToArray();
+            await JS.InvokeVoidAsync("dashboardCharts.renderSeries", "seriesChart", sLabels, created, completed);
+        }
+    }
+
+    async Task Load()
+    {
+        data = await Api.GetAsync(fromDate, toDate, technicianId);
+        isPrivileged = data?.Me.Roles?.Any(r => r == "Supervisor" || r == "Almacen" || r == "Admin") == true;
+        if (isPrivileged && users.Count == 0)
+        {
+            users = await Admin.GetUsersAsync() ?? new();
+        }
+        _pendingCharts = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    async Task ApplyFilters() => await Load();
+
+    void GoTo(int id) => Nav.NavigateTo($"/requests/{id}");
+
+    string FmtH(double? h) => h is null ? "–" : ($"{h.Value:F1} h");
+
+    string StatusClass(string status) => status switch
+    {
+        "PendingSupervisorApproval" => "bg-secondary",
+        "Approved" => "bg-info",
+        "Searching" => "bg-warning text-dark",
+        "Ready" => "bg-success",
+        "PickedUpTesting" => "bg-primary",
+        "CodesEntered" => "bg-dark",
+        "ExitReady" => "bg-info",
+        "Completed" => "bg-success",
+        _ => "bg-secondary"
+    };
+}

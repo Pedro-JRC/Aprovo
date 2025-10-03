@@ -1,0 +1,182 @@
+@page "/admin/equipment"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Supervisor")]
+@layout Aprovo.Client.Shared.AppLayout
+@inject Aprovo.Client.Services.EquipmentApi Api
+@inject Aprovo.Client.Services.ToastService Toast
+@using Aprovo.Contracts.Dtos
+
+<h4 class="mb-3 page-title d-flex align-items-center justify-content-between">
+  <span>Equipos</span>
+  <div class="d-flex gap-2">
+    <input class="form-control" style="width:260px" placeholder="Buscar..." @bind="search" @bind:event="oninput" @bind:after="OnSearchChanged" />
+    <button class="btn btn-primary" @onclick="(() => ShowModal(new EquipmentDto()))"><i class="bi bi-plus-circle me-1"></i>Nuevo</button>
+  </div>
+</h4>
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th role="button" @onclick='() => ToggleSort("name")'>Nombre @SortIcon("name")</th>
+          <th>Descripción</th>
+          <th class="text-end"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var e in items)
+        {
+          <tr>
+            <td>@e.Name</td>
+            <td>@e.Description</td>
+            <td class="text-end">
+              <div class="btn-group">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="(() => ShowModal(e))">Editar</button>
+                <button class="btn btn-sm btn-outline-danger" @onclick="(() => ConfirmDelete(e))">Eliminar</button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex justify-content-between align-items-center">
+    <div class="text-muted">Total: @total</div>
+    <nav>
+      <ul class="pagination mb-0">
+        <li class="page-item @(_page==1?"disabled":null)"><a class="page-link" role="button" @onclick="Prev">Anterior</a></li>
+        <li class="page-item disabled"><span class="page-link">@(_page) / @(pages)</span></li>
+        <li class="page-item @(_page==pages?"disabled":null)"><a class="page-link" role="button" @onclick="Next">Siguiente</a></li>
+      </ul>
+    </nav>
+  </div>
+</div>
+
+@if (modalOpen)
+{
+  <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,.5);">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">@(edit.Id == 0 ? "Nuevo equipo" : "Editar equipo")</h5>
+          <button type="button" class="btn-close" @onclick="CloseModal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label">Nombre</label>
+            <input class="form-control" @bind="edit.Name" />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Descripción</label>
+            <textarea class="form-control" rows="3" @bind="edit.Description"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline-secondary" @onclick="CloseModal">Cerrar</button>
+          <button class="btn btn-primary" @onclick="Save">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@if (confirmDel is not null)
+{
+  <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,.5);">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Eliminar equipo</h5></div>
+        <div class="modal-body">¿Seguro que deseas eliminar "@confirmDel?.Name"?</div>
+        <div class="modal-footer">
+          <button class="btn btn-outline-secondary" @onclick="(() => confirmDel = null)">Cancelar</button>
+          <button class="btn btn-danger" @onclick="Delete">Eliminar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@code {
+  List<EquipmentDto> items = new();
+  EquipmentDto edit = new();
+  EquipmentDto? confirmDel;
+  bool modalOpen;
+
+  string? search;
+  string sort = "name";
+  string dir = "asc";
+  int _page = 1;
+  int pageSize = 10;
+  int total = 0;
+  int pages => Math.Max((int)Math.Ceiling(total / (double)pageSize), 1);
+  System.Timers.Timer? debounce;
+
+  protected override async Task OnInitializedAsync() => await Load();
+
+  async Task Load()
+  {
+    var res = await Api.ListAsync(search, sort, dir, _page, pageSize);
+    items = res?.Items ?? new();
+    total = res?.Total ?? 0;
+  }
+
+  void ShowModal(EquipmentDto e)
+  {
+    edit = new() { Id = e.Id, Name = e.Name, Description = e.Description };
+    modalOpen = true;
+  }
+
+  void CloseModal() { modalOpen = false; }
+
+  async Task Save()
+  {
+    if (string.IsNullOrWhiteSpace(edit.Name)) { Toast.Warning("Nombre requerido"); return; }
+    if (edit.Id == 0)
+    {
+      var created = await Api.CreateAsync(new EquipmentCreateDto { Name = edit.Name, Description = edit.Description });
+      if (created is null) { Toast.Error("No se pudo crear"); return; }
+    }
+    else
+    {
+      var ok = await Api.UpdateAsync(edit.Id, new EquipmentUpdateDto { Name = edit.Name, Description = edit.Description });
+      if (!ok) { Toast.Error("No se pudo guardar"); return; }
+    }
+    Toast.Success("Guardado"); modalOpen = false; await Load();
+  }
+
+  void ConfirmDelete(EquipmentDto e) => confirmDel = e;
+
+  async Task Delete()
+  {
+    if (confirmDel is null) return;
+    var ok = await Api.DeleteAsync(confirmDel.Id);
+    if (ok) { Toast.Success("Eliminado"); } else { Toast.Error("No se pudo eliminar"); }
+    confirmDel = null; await Load();
+  }
+
+  async Task Prev() { if (_page > 1) { _page--; await Load(); } }
+  async Task Next() { if (_page < pages) { _page++; await Load(); } }
+
+  MarkupString SortIcon(string col)
+  {
+    if (sort != col) return (MarkupString)string.Empty;
+    var icon = dir == "asc" ? "▲" : "▼";
+    return (MarkupString)$" <span class=\"text-muted\">{icon}</span>";
+  }
+
+  Task OnSearchChanged()
+  {
+    debounce?.Stop();
+    debounce?.Dispose();
+    debounce = new System.Timers.Timer(350) { AutoReset = false };
+    debounce.Elapsed += async (_, __) => { _page = 1; await InvokeAsync(Load); };
+    debounce.Start();
+    return Task.CompletedTask;
+  }
+
+  async Task ToggleSort(string col)
+  {
+    if (sort == col) dir = dir == "asc" ? "desc" : "asc"; else { sort = col; dir = "asc"; }
+    _page = 1; await Load();
+  }
+}

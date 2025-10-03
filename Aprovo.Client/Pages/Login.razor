@@ -1,0 +1,51 @@
+@page "/login"
+@layout Aprovo.Client.Shared.AuthLayout
+
+@inject Aprovo.Client.Services.AuthApi Auth
+@inject NavigationManager Nav
+@inject Aprovo.Client.Services.ToastService Toast
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthState
+
+<div class="centered-container">
+    <div class="card p-4" style="max-width:420px; width:100%">
+        <h4 class="mb-3">Iniciar sesión</h4>
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <div class="alert alert-danger">@Error</div>
+        }
+        <EditForm Model="this" OnValidSubmit="OnSubmit">
+            <div class="mb-3">
+                <label class="form-label">Usuario o Email</label>
+                <InputText @bind-Value="UserName" class="form-control" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Contraseña</label>
+                <InputText @bind-Value="Password" type="password" class="form-control" />
+            </div>
+            <button class="btn btn-primary btn-brand w-100" type="submit">Entrar</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    public string UserName { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public string? Error { get; set; }
+
+    private async Task OnSubmit()
+    {
+        Error = null;
+        var ok = await Auth.LoginAsync(UserName, Password);
+        if (ok)
+        {
+            if (AuthState is Aprovo.Client.Services.AuthStateProvider asp) asp.NotifyLogin();
+            Toast.Success("Sesión iniciada");
+            Nav.NavigateTo("/", forceLoad: true);
+        }
+        else
+        {
+            Error = "Credenciales inválidas";
+            Toast.Error(Error);
+        }
+    }
+}

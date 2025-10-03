@@ -1,0 +1,5 @@
+.page-title { font-weight: 700; }
+.table td, .table th { vertical-align: middle; }
+.actions .btn { min-width: 120px; }
+.clickable{cursor:pointer}
+.clickable:hover{box-shadow:0 .25rem .75rem rgba(0,0,0,.05)}

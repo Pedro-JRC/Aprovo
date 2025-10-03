@@ -1,0 +1,140 @@
+@page "/warehouse"
+@inject Aprovo.Client.Services.WarehouseApi Api
+@inject Aprovo.Client.Services.RealTimeService RT
+
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Almacen,Admin")]
+@layout Aprovo.Client.Shared.AppLayout
+
+<h4 class="mb-3 page-title">Almacén</h4>
+
+@if (error403)
+{
+    <div class="alert alert-danger">No autorizado.</div>
+}
+else
+{
+<section class="mb-4">
+    <h5>Aprobadas (por iniciar búsqueda)</h5>
+    <div class="card p-3">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>#</th><th>Creada</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in approved)
+                {
+                    <tr>
+                        <td>@r.Id</td>
+                        <td>@r.CreatedAt.ToLocalTime().ToString("g")</td>
+                        <td>@r.Notes</td>
+                        <td class="actions">
+                            <button class="btn btn-sm btn-warning me-2" @onclick="(() => SetSearching(r.Id))">Poner en búsqueda</button>
+                            <a class="btn btn-sm btn-outline-secondary" href="/warehouse/print/@r.Id" target="_blank">Imprimir hoja</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="mb-4">
+    <h5>En búsqueda</h5>
+    <div class="card p-3">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>#</th><th>Desde</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in searching)
+                {
+                    <tr>
+                        <td>@r.Id</td>
+                        <td>@r.SearchingAt?.ToLocalTime().ToString("g")</td>
+                        <td>@r.Notes</td>
+                        <td class="actions">
+                            <button class="btn btn-sm btn-success" @onclick="(() => SetReady(r.Id))">Equipos listos</button>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section>
+    <h5>Para salida (externo)</h5>
+    <div class="card p-3">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>#</th><th>Desde</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in exitReady)
+                {
+                    <tr>
+                        <td>@r.Id</td>
+                        <td>@r.ExitReadyAt?.ToLocalTime().ToString("g")</td>
+                        <td>@r.Notes</td>
+                        <td class="actions">
+                            <button class="btn btn-sm btn-primary" @onclick="(() => MarkCompleted(r.Id))">Marcar completada</button>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+}
+
+@code {
+    List<Aprovo.Contracts.Dtos.WarehouseApprovedRowDto> approved = new();
+    List<Aprovo.Contracts.Dtos.WarehouseSearchingRowDto> searching = new();
+    List<Aprovo.Contracts.Dtos.WarehouseExitReadyRowDto> exitReady = new();
+    bool error403;
+    Action<int>? _h;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RT.StartAsync();
+        _h = async _ => await Load();
+        RT.OnRequestUpdated += _h;
+        await Load();
+    }
+
+    async Task Load()
+    {
+        try
+        {
+            approved = await Api.ApprovedAsync() ?? new();
+            searching = await Api.SearchingAsync() ?? new();
+            exitReady = await Api.ExitReadyAsync() ?? new();
+        }
+        catch
+        {
+            error403 = true;
+            approved = new(); searching = new(); exitReady = new();
+        }
+        StateHasChanged();
+    }
+
+    async Task SetSearching(int id)
+    {
+        if (await Api.SetSearchingAsync(id)) await Load();
+    }
+
+    async Task SetReady(int id)
+    {
+        if (await Api.SetReadyAsync(id)) await Load();
+    }
+
+    async Task MarkCompleted(int id)
+    {
+        if (await Api.MarkCompletedAsync(id)) await Load();
+    }
+
+    public void Dispose()
+    {
+        if (_h is not null) RT.OnRequestUpdated -= _h;
+    }
+}

@@ -1,0 +1,151 @@
+@page "/requests/new"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Aprovo.Client.Shared.AppLayout
+@inject Aprovo.Client.Services.RequestsApi Requests
+@inject Aprovo.Client.Services.EquipmentApi Eq
+@inject Aprovo.Client.Services.ToastService Toast
+@inject NavigationManager Nav
+@using Aprovo.Contracts.Dtos
+
+<h4 class="mb-3">Nueva solicitud</h4>
+
+<div class="card p-4">
+    <EditForm Model="model" OnValidSubmit="Submit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="mb-3">
+            <label class="form-label">Descripción</label>
+            <InputText @bind-Value="model.Description" class="form-control" />
+        </div>
+
+        <h5 class="mt-3">Tickets</h5>
+        <div class="vstack gap-3">
+            @foreach (var t in model.Tickets)
+            {
+                <div class="border rounded p-3 position-relative">
+                    <div class="d-flex gap-2 align-items-end mb-2 flex-wrap">
+                        <div class="ticket-number">
+                            <label class="form-label">Número de ticket</label>
+                            <InputText @bind-Value="t.TicketNumber" class="form-control" />
+                        </div>
+                        <button type="button" class="btn btn-outline-danger ms-auto" @onclick="(() => RemoveTicket(t))">Eliminar ticket</button>
+                    </div>
+
+                    <div class="vstack gap-2">
+                        @foreach (var item in t.Items)
+                        {
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-5 position-relative">
+                                    <label class="form-label">Equipo (buscar)</label>
+                                    <input class="form-control" @bind="item.EquipmentQuery" @bind:event="oninput" @bind:after="(() => OnSearchAsync(item))" placeholder="Ingrese nombre de equipo" />
+                                    @if (item.Suggestions?.Count > 0)
+                                    {
+                                        <div class="list-group position-absolute w-100" style="z-index: 1000; max-height: 220px; overflow:auto;">
+                                            @foreach (var s in item.Suggestions)
+                                            {
+                                                <button type="button" class="list-group-item list-group-item-action" @onclick="(() => SelectEquipment(item, s))">@s.Name</button>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Descripción</label>
+                                    <input class="form-control" @bind="item.Description" />
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Cantidad</label>
+                                    <InputNumber @bind-Value="item.Quantity" class="form-control" />
+                                </div>
+                                <div class="col-md-2 d-grid">
+                                    <button type="button" class="btn btn-outline-danger" @onclick="(() => RemoveItem(t, item))">Eliminar</button>
+                                </div>
+                            </div>
+                        }
+                        <button type="button" class="btn btn-outline-primary" @onclick="(() => AddItem(t))">Añadir equipo al ticket</button>
+                    </div>
+                </div>
+            }
+        </div>
+        <button type="button" class="btn btn-outline-primary mt-2" @onclick="AddTicket">Añadir ticket</button>
+
+        <div class="mt-4">
+            <button class="btn btn-primary btn-brand" type="submit">Enviar</button>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    class TicketItemVm
+    {
+        public int? EquipmentId { get; set; }
+        public string? Description { get; set; }
+        public int Quantity { get; set; } = 1;
+        public string EquipmentQuery { get; set; } = string.Empty;
+        public List<EquipmentSearchResultDto> Suggestions { get; set; } = new();
+    }
+    class TicketVm
+    {
+        public string TicketNumber { get; set; } = string.Empty;
+        public List<TicketItemVm> Items { get; set; } = new();
+    }
+    class CreateVm
+    {
+        public string? Description { get; set; }
+        public List<TicketVm> Tickets { get; set; } = new();
+    }
+
+    CreateVm model = new();
+
+    protected override void OnInitialized()
+    {
+        if (model.Tickets.Count == 0) { var t = new TicketVm(); t.Items.Add(new TicketItemVm()); model.Tickets.Add(t); }
+    }
+
+    void AddTicket() { var t = new TicketVm(); t.Items.Add(new TicketItemVm()); model.Tickets.Add(t); }
+    void RemoveTicket(TicketVm t) => model.Tickets.Remove(t);
+    void AddItem(TicketVm t) => t.Items.Add(new TicketItemVm());
+    void RemoveItem(TicketVm t, TicketItemVm it) => t.Items.Remove(it);
+
+    async Task SelectEquipment(TicketItemVm item, EquipmentSearchResultDto s)
+    {
+        item.EquipmentId = s.Id; item.EquipmentQuery = s.Name; item.Suggestions.Clear();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    async Task OnSearchAsync(TicketItemVm item)
+    {
+        var q = (item.EquipmentQuery ?? string.Empty).Trim();
+        if (q.Length < 2) { item.Suggestions.Clear(); return; }
+        item.Suggestions = await Eq.SearchAsync(q) ?? new();
+    }
+
+    async Task Submit()
+    {
+        // Build V2 DTO
+        var payload = new CreateRequestV2Dto
+        {
+            Description = model.Description,
+            Tickets = model.Tickets.Select(t => new CreateRequestTicketDto
+            {
+                TicketNumber = t.TicketNumber,
+                Items = t.Items.Select(i => new CreateRequestTicketItemDto
+                {
+                    EquipmentId = i.EquipmentId,
+                    Description = i.Description,
+                    Quantity = i.Quantity
+                }).ToList()
+            }).ToList()
+        };
+        var id2 = await Requests.CreateV2Async(payload);
+        if (id2.HasValue)
+        {
+            Toast.Success("Solicitud creada");
+            Nav.NavigateTo("/requests/mine", forceLoad: true);
+        }
+        else
+        {
+            Toast.Error("Error al crear la solicitud");
+        }
+    }
+}

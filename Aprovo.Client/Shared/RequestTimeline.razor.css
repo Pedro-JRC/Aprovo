@@ -1,0 +1,115 @@
+/* Línea base */
+.stepper {
+  position: relative;
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding: 8px 8px 14px;
+}
+.stepper::-webkit-scrollbar { height: 8px; }
+.stepper::-webkit-scrollbar-thumb { background: rgba(0,0,0,.15); border-radius: 999px; }
+
+.stepper::before {
+  content: "";
+  position: absolute;
+  top: 28px;
+  left: 16px;
+  right: 16px;
+  height: 3px;
+  background: #e9ecef;
+  z-index: 0;
+  border-radius: 3px;
+}
+
+.step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex: 1;
+  min-width: 120px;
+}
+
+/* Bullet (nodo) */
+.step .bullet {
+  width: 40px;
+  height: 40px;
+  border-radius: 50% !important;
+  background: #f8f9fa;
+  color: #495057;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  border: 2px solid #dee2e6;
+  transition: all .25s ease;
+  box-shadow: 0 0 0 0 rgba(13,110,253,0);
+}
+.step .bullet i {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* Estados */
+.step.done .bullet {
+  background: #198754;
+  border-color: #198754;
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(25,135,84,.15);
+}
+.step.active .bullet {
+  background: linear-gradient(135deg, #0d6efd, #6610f2);
+  border-color: #0d6efd;
+  color: #fff;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 6px rgba(13,110,253,.18);
+}
+
+.step .label {
+  margin-top: .5rem;
+  font-weight: 600;
+  font-size: .95rem;
+  white-space: nowrap;
+}
+.step .time {
+  color: #6c757d;
+  font-size: .85rem;
+}
+
+/* Progreso */
+.progress {
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e9ecef;
+}
+.progress .progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #0d6efd, #20c997);
+  transition: width .4s ease;
+}
+
+/* Leyenda opcional */
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: .5rem; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; background: #0d6efd; }
+.legend-text { font-size: .9rem; color: #495057; }
+
+/* Responsive: stack en pantallas muy pequeñas */
+@media (max-width: 576px) {
+  .stepper { flex-direction: column; overflow-x: visible; padding-bottom: 0; }
+  .stepper::before { top: 0; left: 24px; width: 3px; height: 100%; }
+  .step { flex-direction: row; align-items: center; gap: .75rem; min-width: unset; text-align: left; }
+  .step .label { margin-top: 0; }
+}
+
+/* Animación de pulso para el nodo activo (sutil) */
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(13,110,253,.4); }
+  70%  { box-shadow: 0 0 0 12px rgba(13,110,253,0); }
+  100% { box-shadow: 0 0 0 0 rgba(13,110,253,0); }
+}
+.step.active .bullet { animation: pulse 1.5s ease-out infinite; }

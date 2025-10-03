@@ -1,0 +1,97 @@
+/* Contenedor compacto para timelines dentro de tarjetas */
+.mini-tl {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  overflow: hidden;
+  padding: 2px 0;
+}
+
+/* Cada paso (dot + line) */
+.mini-step {
+  display: flex;
+  align-items: center;
+}
+
+/* Dot con opción de ícono */
+.mini-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;            /* tamaño número */
+  border: 2px solid #dee2e6;
+  color: #6c757d;
+  background: #fff;
+  transition: all .25s ease;
+  box-shadow: 0 0 0 0 rgba(13,110,253,0);
+}
+
+.mini-dot i {
+  font-size: 12px;            /* tamaño ícono */
+  line-height: 1;
+}
+
+/* Estado encendido (on) = alcanzado o actual */
+.mini-dot.on {
+  background: #0d6efd;
+  border-color: #0d6efd;
+  color: #fff;
+  transform: translateZ(0);   /* evita blur en animación */
+  animation: miniPulse 1.6s ease-out infinite;
+}
+
+/* Línea entre pasos */
+.mini-line {
+  width: 28px;
+  height: 2px;
+  background: #e9ecef;
+  border-radius: 999px;
+  margin: 0 2px;
+  transition: background .25s ease, width .25s ease;
+}
+
+.mini-line.on {
+  background: #0d6efd;
+}
+
+/* Efecto hover sutil cuando está dentro de una card clickeable */
+.mini-tl:hover .mini-dot.on {
+  filter: brightness(1.03);
+}
+
+/* Animación de pulso sutil para el paso activo/alcanzado */
+@keyframes miniPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(13,110,253,.45); }
+  60%  { box-shadow: 0 0 0 8px rgba(13,110,253,0); }
+  100% { box-shadow: 0 0 0 0 rgba(13,110,253,0); }
+}
+
+/* Soporte dark mode si el contenedor usa .dark o data-theme */
+.dark .mini-dot,
+[data-theme="dark"] .mini-dot {
+  background: #0b0f14;
+  border-color: #243041;
+  color: #c7d1db;
+}
+.dark .mini-line,
+[data-theme="dark"] .mini-line {
+  background: #263445;
+}
+.dark .mini-dot.on,
+[data-theme="dark"] .mini-dot.on {
+  background: #0d6efd;
+  border-color: #0d6efd;
+  color: #fff;
+}
+.dark .mini-line.on,
+[data-theme="dark"] .mini-line.on {
+  background: #0d6efd;
+}
+
+/* Densidad compacta (por si usas .compact en el contenedor padre) */
+.compact .mini-dot { width: 18px; height: 18px; font-size: 11px; }
+.compact .mini-dot i { font-size: 11px; }
+.compact .mini-line { width: 20px; }

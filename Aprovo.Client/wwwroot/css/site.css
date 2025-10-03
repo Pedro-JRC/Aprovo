@@ -1,0 +1,79 @@
+/* Custom modern styling on top of Bootstrap */
+:root {
+  --brand: #6c5ce7;
+  --brand-2: #00d4ff;
+  --surface: #ffffff;
+  --surface-muted: #f6f7fb;
+  --text: #1f2330;
+  --muted: #6c757d;
+}
+
+body {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: .3px;
+}
+
+aside.bg-light { background-color: #fff !important; }
+
+.card {
+  border: 0;
+  box-shadow: 0 10px 20px rgba(0,0,0,.05);
+  border-radius: 14px;
+  background-color: var(--surface);
+}
+
+.btn-brand {
+  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+  border: none;
+}
+
+.badge-status {
+  font-size: .85rem;
+}
+
+.table thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.table-hover tbody tr:hover { background: rgba(108,92,231,.06); }
+
+.centered-container {
+  min-height: 70vh;
+  display: grid;
+  place-items: center;
+}
+
+.nav .nav-link { color: #374151; border-radius: 10px; display: flex; align-items: center; }
+.nav .nav-link .bi { opacity: .9; }
+.nav .nav-link:hover { background: rgba(108,92,231,.08); }
+.nav .nav-link.active { background: linear-gradient(135deg, var(--brand), var(--brand-2)); color: #fff; }
+
+/* Splash loader */
+.app-splash{min-height:100vh}
+
+/* Dark mode */
+body[data-theme="dark"] {
+  --bs-body-bg: #0f1116;
+  --bs-body-color: #e2e6ee;
+  --surface: #151924;
+  --surface-muted: #0f1116;
+  --text: #e2e6ee;
+  --muted: #9aa4b2;
+}
+body[data-theme="dark"] .bg-light { background-color: #151924 !important; }
+body[data-theme="dark"] .border, body[data-theme="dark"] .border-end { border-color: #242a3a !important; }
+body[data-theme="dark"] .card { background-color: var(--surface); box-shadow: none; }
+body[data-theme="dark"] .list-group-item { background-color: var(--surface); color: var(--text); }
+body[data-theme="dark"] .nav .nav-link { color: #c7d0dd; }
+body[data-theme="dark"] .nav .nav-link.active { color: #fff; }
+body[data-theme="dark"] .table { color: var(--text); }
+body[data-theme="dark"] .table thead th { color: var(--muted); }
+body[data-theme="dark"] .table-hover tbody tr:hover { background: rgba(108,92,231,.12); }
+body[data-theme="dark"] .text-muted{color:#aab6c5 !important}
+h1,h2,h3,h4,h5,h6{color:inherit}

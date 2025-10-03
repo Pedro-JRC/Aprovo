@@ -1,0 +1,122 @@
+@page "/admin/roles"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Supervisor")]
+@layout Aprovo.Client.Shared.AppLayout
+@inject Aprovo.Client.Services.AdminApi Api
+@inject Aprovo.Client.Services.ToastService Toast
+
+<h4 class="mb-3 page-title">Roles y permisos</h4>
+
+<div class="card p-3 mb-4">
+  <h6 class="mb-3">Crear rol</h6>
+  <div class="row g-2">
+    <div class="col-md-6"><input class="form-control" @bind="newRole" placeholder="Nombre de rol" /></div>
+    <div class="col-md-3 d-grid"><button class="btn btn-primary" @onclick="CreateRole">Crear</button></div>
+  </div>
+</div>
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Rol</th><th>Permisos</th><th></th></tr></thead>
+      <tbody>
+        @foreach (var r in roles)
+        {
+          <tr>
+            <td>@r.Name</td>
+            <td>
+              @if (!editing[r.Name])
+              {
+                <div class="d-flex flex-wrap gap-1">
+                  @foreach (var p in rolePerms[r.Name]) { <span class="badge bg-secondary">@p</span> }
+                </div>
+              }
+              else
+              {
+                @foreach (var group in permGroups)
+                {
+                  <div class="mb-2">
+                    <div class="d-flex align-items-center mb-1">
+                      <strong class="me-2">@group.Key</strong>
+                      <button class="btn btn-sm btn-outline-secondary" @onclick="(() => ToggleGroup(r.Name, group.Key, true))">Seleccionar todo</button>
+                      <button class="btn btn-sm btn-outline-secondary ms-2" @onclick="(() => ToggleGroup(r.Name, group.Key, false))">Quitar todo</button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                      @foreach (var p in group.Value)
+                      {
+                        <label class="form-check form-check-inline">
+                          <input class="form-check-input" type="checkbox" checked="@rolePerms[r.Name].Contains(p.Key)" @onchange="(e => TogglePerm(r.Name, p.Key, e.Value))" />
+                          <span class="form-check-label">@p.Label</span>
+                        </label>
+                      }
+                    </div>
+                  </div>
+                }
+              }
+            </td>
+            <td class="text-end">
+              @if (!editing[r.Name])
+              {
+                <button class="btn btn-sm btn-outline-primary" @onclick="(() => Edit(r.Name, true))">Editar</button>
+              }
+              else
+              {
+                <div class="btn-group">
+                  <button class="btn btn-sm btn-outline-primary" @onclick="(() => SavePerms(r))">Guardar</button>
+                  <button class="btn btn-sm btn-outline-danger" @onclick="(() => Edit(r.Name, false))">Cerrar</button>
+                </div>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+@code {
+  List<AdminApi.RoleVm> roles = new();
+  Dictionary<string, HashSet<string>> rolePerms = new();
+  Dictionary<string, bool> editing = new();
+  string newRole = string.Empty;
+  List<AdminApi.PermissionVm> availablePerms = new();
+  Dictionary<string, List<AdminApi.PermissionVm>> permGroups = new();
+
+  protected override async Task OnInitializedAsync() => await Load();
+
+  async Task Load()
+  {
+    availablePerms = await Api.GetPermissionsAsync() ?? new();
+    permGroups = availablePerms
+      .GroupBy(p => p.Group)
+      .ToDictionary(g => g.Key, g => g.OrderBy(x => x.Label).ToList());
+    roles = await Api.GetRolesAsync() ?? new();
+    rolePerms = roles.ToDictionary(r => r.Name, r => new HashSet<string>(r.Permissions));
+    editing = roles.ToDictionary(r => r.Name, _ => false);
+  }
+
+  async Task CreateRole()
+  {
+    if (string.IsNullOrWhiteSpace(newRole)) return;
+    if (await Api.CreateRoleAsync(newRole)) { Toast.Success("Rol creado"); newRole = string.Empty; await Load(); }
+    else Toast.Error("No se pudo crear");
+  }
+
+  void Edit(string name, bool value) => editing[name] = value;
+
+  void TogglePerm(string name, string permKey, object? val)
+  {
+    var isChecked = val is bool b && b;
+    if (isChecked) rolePerms[name].Add(permKey); else rolePerms[name].Remove(permKey);
+  }
+
+  void ToggleGroup(string name, string group, bool select)
+  {
+    if (!permGroups.TryGetValue(group, out var list)) return;
+    foreach (var p in list) { if (select) rolePerms[name].Add(p.Key); else rolePerms[name].Remove(p.Key); }
+  }
+
+  async Task SavePerms(AdminApi.RoleVm r)
+  {
+    if (await Api.SetRolePermissionsAsync(r.Name, rolePerms[r.Name])) { Toast.Success("Permisos guardados"); await Load(); } else Toast.Error("Error");
+  }
+}

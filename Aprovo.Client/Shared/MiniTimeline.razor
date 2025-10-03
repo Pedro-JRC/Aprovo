@@ -1,0 +1,63 @@
+@* Línea de tiempo compacta para usar dentro de tarjetas (cards) *@
+@inherits ComponentBase
+
+<div class="mini-tl" title="@(Title ?? string.Empty)">
+    @for (var i = 0; i < Steps.Count; i++)
+    {
+        var on = i <= CurrentIndex;
+        <div class="mini-step">
+            <div class="mini-dot @(on ? "on" : null)" title="@Steps[i].Label">
+                @if (!string.IsNullOrWhiteSpace(Steps[i].Icon))
+                {
+                    <i class="@Steps[i].Icon" aria-hidden="true"></i>
+                }
+                else
+                {
+                    <span>@(i+1)</span>
+                }
+            </div>
+
+            @if (i < Steps.Count - 1)
+            {
+                <div class="mini-line @(i < CurrentIndex ? "on" : null)"></div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Título opcional para el tooltip del contenedor.
+    /// </summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>
+    /// Pasos a mostrar en la línea de tiempo.
+    /// </summary>
+    [Parameter] public List<MiniStep> Steps { get; set; } = new();
+
+    /// <summary>
+    /// Clave del paso actual. Si no existe la clave, se usa el índice 0.
+    /// </summary>
+    [Parameter] public string? CurrentKey { get; set; }
+
+    /// <summary>
+    /// Índice resuelto del paso actual.
+    /// </summary>
+    protected int CurrentIndex
+        => Steps.Count == 0 ? 0 : Math.Max(0, Steps.FindIndex(s => s.Key == CurrentKey));
+
+    public class MiniStep
+    {
+        /// <summary>Clave única del paso.</summary>
+        public string Key { get; set; } = Guid.NewGuid().ToString("N");
+        /// <summary>Etiqueta del paso (se usa como title/tooltip).</summary>
+        public string Label { get; set; } = string.Empty;
+        /// <summary>
+        /// Clases del ícono (ej. "bi bi-clipboard-check" o "fa fa-check").
+        /// Si va vacío, se mostrará el número de paso.
+        /// Requiere tener Bootstrap Icons o FontAwesome referenciado en el Layout.
+        /// </summary>
+        public string? Icon { get; set; }
+    }
+}

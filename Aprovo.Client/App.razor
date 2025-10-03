@@ -1,0 +1,37 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components
+@using Aprovo.Client.Shared
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(Program).Assembly">
+        <Found Context="routeData">
+            <ErrorBoundary>
+                <ChildContent>
+                    <AuthorizeRouteView RouteData="routeData" DefaultLayout="@typeof(Aprovo.Client.Shared.AppLayout)">
+                        <NotAuthorized>
+                            @if (!context.User.Identity?.IsAuthenticated ?? true)
+                            {
+                                <RedirectToLogin />
+                            }
+                            else
+                            {
+                                <div class="container py-5"><div class="alert alert-danger">No autorizado.</div></div>
+                            }
+                        </NotAuthorized>
+                        <Authorizing>
+                            <div class="container py-5"><div class="text-muted">Autenticando...</div></div>
+                        </Authorizing>
+                    </AuthorizeRouteView>
+                </ChildContent>
+                <ErrorContent>
+                    <div class="container py-5"><div class="alert alert-danger">Ocurrió un error inesperado.</div></div>
+                </ErrorContent>
+            </ErrorBoundary>
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <LayoutView Layout="@typeof(Aprovo.Client.Shared.AppLayout)">
+                <div class="container py-5"><div class="alert alert-warning">Ruta no encontrada.</div></div>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>

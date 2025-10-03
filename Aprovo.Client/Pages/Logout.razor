@@ -1,0 +1,18 @@
+@page "/logout"
+@layout Aprovo.Client.Shared.AuthLayout
+@inject Aprovo.Client.Services.AuthApi Auth
+@inject NavigationManager Nav
+@inject Aprovo.Client.Services.ToastService Toast
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthState
+
+<h3>Saliendo...</h3>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.LogoutAsync();
+        if (AuthState is Aprovo.Client.Services.AuthStateProvider asp) asp.NotifyLogout();
+        Toast.Info("Sesión cerrada");
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}

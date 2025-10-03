@@ -1,0 +1,212 @@
+@page "/requests/{Id:int}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Aprovo.Client.Shared.AppLayout
+@inject Aprovo.Client.Services.RequestsApi Api
+@inject Aprovo.Client.Services.RealTimeService RT
+@inject Aprovo.Client.Services.ApprovalsApi Approvals
+@inject Aprovo.Client.Services.WarehouseApi Warehouse
+@inject Aprovo.Client.Services.ToastService Toast
+
+<h4>Solicitud #@Id</h4>
+
+@if (data is null)
+{
+    <div class="text-muted">Cargando...</div>
+}
+else
+{
+    <div class="card p-3 mb-3">
+        <Aprovo.Client.Shared.RequestTimeline Detail="data" />
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mt-3">
+            <div>
+                <div class="mb-1"><span class="badge @StatusClass(data.Status)">@data.Status</span></div>
+                <div class="text-muted small">Creada: @data.CreatedAt.ToLocalTime().ToString("g")</div>
+                @if (!string.IsNullOrWhiteSpace(data.Description))
+                {
+                    <div class="mt-2"><b>Descripción:</b> @data.Description</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(data.Notes))
+                {
+                    <div class="mt-1"><b>Notas:</b> @data.Notes</div>
+                }
+            </div>
+            <div class="ms-auto d-flex flex-wrap gap-2">
+                <AuthorizeView Roles="Supervisor,Admin">
+                    @if (data.Status == "PendingSupervisorApproval")
+                    {
+                        <button class="btn btn-success" @onclick="Approve">Aprobar</button>
+                    }
+                </AuthorizeView>
+                <AuthorizeView Roles="Almacen,Admin">
+                    @if (data.Status == "Approved")
+                    {
+                        <button class="btn btn-warning" @onclick="SetSearching">Poner en búsqueda</button>
+                    }
+                    @if (data.Status == "Searching")
+                    {
+                        <button class="btn btn-success" @onclick="SetReady">Equipos listos</button>
+                    }
+                    @if (data.Status == "ExitReady")
+                    {
+                        <button class="btn btn-primary" @onclick="MarkCompleted">Marcar completada</button>
+                    }
+                </AuthorizeView>
+                <AuthorizeView>
+                    @if (data.Status == "Ready")
+                    {
+                        <button class="btn btn-outline-primary" @onclick="MarkPickedUp">Marcar retirado</button>
+                    }
+                </AuthorizeView>
+            </div>
+        </div>
+
+        @if (data.Status == "PickedUpTesting")
+        {
+            <div class="mt-4">
+                <h5 class="mb-2">Ingresar códigos</h5>
+                @if (data.Tickets.Count == 0)
+                {
+                    <div class="text-muted">Sin equipos.</div>
+                }
+                else
+                {
+                    @foreach (var t in data.Tickets)
+                    {
+                        <div class="border rounded p-3 mb-3">
+                            <div class="fw-semibold mb-2">Ticket @t.TicketNumber</div>
+                            @foreach (var it in t.Items)
+                            {
+                                <div class="row g-2 align-items-end mb-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label">Equipo</label>
+                                        <input class="form-control" value="@(it.EquipmentName ?? "—")" disabled />
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Descripción</label>
+                                        <input class="form-control" value="@it.Description" disabled />
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">Cantidad</label>
+                                        <input class="form-control" value="@it.Quantity" disabled />
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Código institucional</label>
+                                        <input class="form-control" @bind="it.InstitutionalCode" />
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div class="mt-2 d-flex gap-2">
+                        <button class="btn btn-primary" @onclick="SaveCodesFromExt">Guardar códigos</button>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <h5 class="mt-4">Tickets</h5>
+    @foreach (var t in data.Tickets)
+    {
+        <div class="card p-3 mb-2">
+            <div class="d-flex justify-content-between align-items-center">
+                <div><b>Ticket:</b> <a href="https://mesadeayuda.jce.do/WorkOrder.do?woMode=viewWO&woID=@t.TicketNumber" target="_blank">@t.TicketNumber</a></div>
+            </div>
+            <div class="table-responsive mt-2">
+                <table class="table table-sm">
+                    <thead><tr><th>Equipo</th><th>Descripción</th><th>Cantidad</th></tr></thead>
+                    <tbody>
+                    @foreach (var i in t.Items)
+                    {
+                        <tr>
+                            <td>@i.EquipmentName</td>
+                            <td>@i.Description</td>
+                            <td>@i.Quantity</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    Aprovo.Client.Shared.RequestDetailExt? data;
+    Aprovo.Contracts.Dtos.RequestDetailDto? codesModel;
+    Action<int>? _h;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RT.StartAsync();
+        _h = async id => { if (id == Id) await Load(); };
+        RT.OnRequestUpdated += _h;
+    }
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    async Task Load() => data = await Api.GetDetailExtAsync(Id);
+
+    async Task LoadCodes() => codesModel = await Api.GetByIdAsync(Id);
+
+    string StatusClass(string status) => status switch
+    {
+        "PendingSupervisorApproval" => "bg-secondary",
+        "Approved" => "bg-info",
+        "Searching" => "bg-warning text-dark",
+        "Ready" => "bg-success",
+        "PickedUpTesting" => "bg-primary",
+        "CodesEntered" => "bg-dark",
+        "ExitReady" => "bg-info",
+        "Completed" => "bg-success",
+        _ => "bg-secondary"
+    };
+
+    async Task Approve() { if (await Approvals.ApproveAsync(Id)) { Toast.Success("Aprobada"); await Load(); } else { Toast.Error("No se pudo aprobar"); } }
+    async Task SetSearching() { if (await Warehouse.SetSearchingAsync(Id)) { Toast.Info("En búsqueda"); await Load(); } else { Toast.Error("No se pudo cambiar a búsqueda"); } }
+    async Task SetReady() { if (await Warehouse.SetReadyAsync(Id)) { Toast.Success("Equipos listos"); await Load(); } else { Toast.Error("No se pudo marcar listos"); } }
+    async Task MarkCompleted() { if (await Warehouse.MarkCompletedAsync(Id)) { Toast.Success("Completada"); await Load(); } else { Toast.Error("No se pudo completar"); } }
+    async Task MarkPickedUp() { if (await Api.MarkPickedUpAsync(Id)) { Toast.Info("Retirada / Pruebas"); await Load(); } else { Toast.Error("No se pudo marcar retirada"); } }
+
+    async Task SaveCodes()
+    {
+        if (codesModel is null) return;
+        var payload = codesModel.Items.Select(i => new Aprovo.Contracts.Dtos.EnterCodeDto { ItemId = i.Id, InstitutionalCode = i.InstitutionalCode, SerialNumber = i.SerialNumber }).ToList();
+        if (await Api.EnterCodesAsync(codesModel.Id, payload))
+        {
+            Toast.Success("Códigos guardados");
+            codesModel = null;
+            await Load();
+        }
+        else
+        {
+            Toast.Error("No se pudieron guardar los códigos");
+        }
+    }
+
+    async Task SaveCodesFromExt()
+    {
+        if (data is null) return;
+        var payload = data.Tickets.SelectMany(t => t.Items).Select(i => new Aprovo.Contracts.Dtos.EnterCodeDto
+        {
+            ItemId = i.ItemId,
+            InstitutionalCode = i.InstitutionalCode,
+            SerialNumber = null
+        }).ToList();
+        if (await Api.EnterCodesAsync(data.Id, payload))
+        {
+            Toast.Success("Códigos guardados");
+            await Load();
+        }
+        else
+        {
+            Toast.Error("No se pudieron guardar los códigos");
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_h is not null) RT.OnRequestUpdated -= _h;
+    }
+}

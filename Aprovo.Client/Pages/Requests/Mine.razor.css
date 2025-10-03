@@ -1,0 +1,92 @@
+/* ---------- Títulos y tipografía ---------- */
+h4 {
+  font-weight: 700;
+  letter-spacing: .2px;
+  margin-bottom: .75rem;
+}
+
+/* ---------- Tarjetas de solicitudes ---------- */
+.card.h-100 {
+  border: 1px solid #e9ecef;
+  border-radius: 1rem;
+  transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease;
+  box-shadow: 0 2px 10px rgba(0,0,0,.04);
+  background-clip: padding-box;
+}
+.card.h-100:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0,0,0,.08);
+  border-color: rgba(13,110,253,.25);
+}
+
+/* ---------- Clickable helper ---------- */
+.clickable { cursor: pointer; }
+.clickable:hover {
+  background-color: rgba(13,110,253,.02);
+}
+
+/* ---------- Badges de estado ---------- */
+.badge.text-bg-secondary { background-color: #6c757d !important; }
+.badge.text-bg-info      { background-color: #0dcaf0 !important; color: #05222a; }
+.badge.text-bg-primary   { background-color: #0d6efd !important; }
+.badge.text-bg-warning   { background-color: #ffc107 !important; color: #3a3200; }
+.badge.text-bg-success   { background-color: #198754 !important; }
+.badge.text-bg-danger    { background-color: #dc3545 !important; }
+
+/* ---------- Metadatos superiores (técnico, fecha) ---------- */
+.card .text-muted.small i { vertical-align: -1px; }
+
+/* ---------- Botonera inferior ---------- */
+.card .btn {
+  border-radius: .75rem;
+}
+.card .btn i { vertical-align: -1px; }
+
+/* ---------- Ajustes de separación ---------- */
+.container.py-3 { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+.row.g-3 { row-gap: 1rem !important; }
+
+/* ---------- MiniTimeline dentro de la tarjeta ---------- */
+.mini-tl { margin-top: .25rem; }
+.mini-tl .mini-dot { box-shadow: 0 0 0 0 rgba(13,110,253,0); }
+.mini-tl .mini-dot.on { box-shadow: 0 0 0 6px rgba(13,110,253,.15); }
+
+/* ---------- Modal de detalle ---------- */
+.modal-content {
+  border-radius: 1rem;
+  border: 1px solid #e9ecef;
+  box-shadow: 0 20px 50px rgba(0,0,0,.25);
+}
+.modal-header { border-bottom: 1px solid #eef2f6; }
+.modal-footer { border-top: 1px solid #eef2f6; }
+
+/* ---------- Dark mode (si usas data-theme o .dark) ---------- */
+@media (prefers-color-scheme: dark) {
+  .card.h-100 {
+    border-color: #243041;
+    box-shadow: 0 2px 10px rgba(0,0,0,.25);
+    background-color: #0b0f14;
+  }
+  .card.h-100:hover {
+    border-color: rgba(13,110,253,.35);
+    box-shadow: 0 12px 28px rgba(0,0,0,.35);
+  }
+  .modal-content {
+    background-color: #0b0f14;
+    border-color: #243041;
+  }
+  .modal-header, .modal-footer {
+    border-color: #1a2432;
+  }
+  .legend-text { color: #c7d1db; }
+}
+
+/* ---------- Utilitarios ---------- */
+.text-secondary { color: #6c757d !important; }
+.fs-5 { font-size: 1.25rem !important; }
+.fw-semibold { font-weight: 600 !important; }
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 992px) {
+  .col-xl-4 { width: 100%; }
+}

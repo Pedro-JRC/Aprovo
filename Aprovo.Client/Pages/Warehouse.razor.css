@@ -1,0 +1,4 @@
+.page-title { font-weight: 700; }
+.table td, .table th { vertical-align: middle; }
+.actions .btn { min-width: 140px; }
+section + section { margin-top: 2rem; }

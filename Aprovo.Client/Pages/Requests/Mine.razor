@@ -1,0 +1,250 @@
+@page "/solicitudes"
+@page "/requests/mine"
+@page "/requests"
+@* Lista de solicitudes en tarjetas con MiniTimeline + (opcional) detalle con RequestTimeline *@
+@inherits ComponentBase
+
+@* Si usas namespaces distintos, importa tus componentes *@
+@* @using TuApp.Components.Timelines *@
+
+<div class="container py-3">
+    <h4 class="mb-3">Mis solicitudes</h4>
+
+    @if (Items is null || !Items.Any())
+    {
+        <div class="alert alert-info">
+            No hay solicitudes para mostrar. (Se muestran datos de ejemplo)
+        </div>
+    }
+
+    <div class="row g-3">
+        @foreach (var s in (Items ?? DemoItems))
+        {
+            var steps = BuildMiniSteps();                       // definición uniforme de pasos
+            var currentKey = StatusToKey(s.Estado);             // paso actual
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="card h-100 clickable" @onclick="() => AbrirDetalle(s)">
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start justify-content-between mb-2">
+                            <div>
+                                <div class="fw-semibold text-muted small">Solicitud</div>
+                                <div class="fs-5 fw-bold">@s.Codigo</div>
+                            </div>
+                            <span class="badge @EstadoBadgeClass(s.Estado)">
+                                @EstadoTexto(s.Estado)
+                            </span>
+                        </div>
+
+                        <div class="mb-2 text-muted small">
+                            <i class="bi bi-person-badge me-1"></i> @s.Tecnico
+                            <span class="mx-2">·</span>
+                            <i class="bi bi-calendar3 me-1"></i> @s.Fecha.ToString("dd/MM/yyyy HH:mm")
+                        </div>
+
+                        <div class="mb-3">
+                            <MiniTimeline Steps="steps" CurrentKey="currentKey" Title="Línea de tiempo" />
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(s.Resumen))
+                        {
+                            <div class="text-secondary small flex-grow-1">
+                                @s.Resumen
+                            </div>
+                        }
+
+                        <div class="mt-3 d-flex gap-2">
+                            <button class="btn btn-outline-primary btn-sm" @onclick="(e)=>VerSeguimiento(s, e)">
+                                <i class="bi bi-activity me-1"></i> Seguimiento
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" @onclick="(e)=>VerDetalle(s, e)">
+                                <i class="bi bi-eye me-1"></i> Ver
+                            </button>
+                            @if (PuedeCancelar(s))
+                            {
+                                <button class="btn btn-outline-danger btn-sm ms-auto" @onclick="(e)=>Cancelar(s, e)">
+                                    <i class="bi bi-x-circle me-1"></i> Cancelar
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@* Modal simple (opcional) con RequestTimeline para mostrar detalle del flujo *@
+@if (DetalleVisible && Seleccionada is not null)
+{
+    var steps = BuildRequestSteps();                // pasos con timestamp + íconos
+    var currentKey = StatusToKey(Seleccionada.Estado);
+
+    <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,.35);" @onclick="CerrarDetalle">
+        <div class="modal-dialog modal-lg modal-dialog-centered" @onclick:stopPropagation="@true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        Seguimiento — @Seleccionada.Codigo
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CerrarDetalle"></button>
+                </div>
+                <div class="modal-body">
+                    <RequestTimeline Steps="steps" CurrentKey="currentKey" ShowLegend="true" />
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="CerrarDetalle">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // ============
+    // Parámetros
+    // ============
+    [Parameter] public IEnumerable<SolicitudDto>? Items { get; set; }
+
+    // ============
+    // Estado UI
+    // ============
+    private bool DetalleVisible { get; set; }
+    private SolicitudDto? Seleccionada { get; set; }
+
+    // ============
+    // Demo data (si no llegan Items desde el padre)
+    // ============
+    private List<SolicitudDto> DemoItems => new()
+    {
+        new SolicitudDto { Codigo = "SOL-2025-0001", Estado = EstadoSolicitud.Recibida, Tecnico="María L.", Fecha = DateTime.Now.AddHours(-10), Resumen="Reemplazo de laptop para técnico de Cedulación en Haina." },
+        new SolicitudDto { Codigo = "SOL-2025-0002", Estado = EstadoSolicitud.Revision, Tecnico="Pedro R.", Fecha = DateTime.Now.AddHours(-5), Resumen="Solicitud de 2 monitores y 1 scanner para Oficialía de Baní." },
+        new SolicitudDto { Codigo = "SOL-2025-0003", Estado = EstadoSolicitud.AprobSupervisor, Tecnico="Carlos M.", Fecha = DateTime.Now.AddHours(-2), Resumen="Kit de mantenimiento: 10 UPS, 10 regletas, cables Patch Cat6." },
+        new SolicitudDto { Codigo = "SOL-2025-0004", Estado = EstadoSolicitud.AprobAlmacen, Tecnico="Dolly G.", Fecha = DateTime.Now.AddHours(-1), Resumen="Impresora láser y tóner para Taller Electrónico." },
+        new SolicitudDto { Codigo = "SOL-2025-0005", Estado = EstadoSolicitud.Completada, Tecnico="Johan P.", Fecha = DateTime.Now.AddDays(-1), Resumen="Entrega de 3 laptops configuradas con dominio jce.do." },
+        new SolicitudDto { Codigo = "SOL-2025-0006", Estado = EstadoSolicitud.Rechazada, Tecnico="Frank M.", Fecha = DateTime.Now.AddHours(-8), Resumen="Solicitud duplicada detectada durante la revisión." },
+    };
+
+    // ============
+    // Eventos
+    // ============
+    private void AbrirDetalle(SolicitudDto s)
+    {
+        Seleccionada = s;
+        DetalleVisible = true;
+    }
+    private void VerDetalle(SolicitudDto s, MouseEventArgs _)
+    {
+        AbrirDetalle(s);
+    }
+    private void VerSeguimiento(SolicitudDto s, MouseEventArgs _)
+    {
+        AbrirDetalle(s);
+    }
+    private void CerrarDetalle()
+    {
+        DetalleVisible = false;
+        Seleccionada = null;
+    }
+    private void Cancelar(SolicitudDto s, MouseEventArgs _)
+    {
+        // Lógica de cancelación (emitir evento/llamar API)
+        s.Estado = EstadoSolicitud.Rechazada;
+        StateHasChanged();
+    }
+
+    private bool PuedeCancelar(SolicitudDto s)
+        => s.Estado is EstadoSolicitud.Recibida or EstadoSolicitud.Revision;
+
+    // ============
+    // Timelines
+    // ============
+    private List<MiniTimeline.MiniStep> BuildMiniSteps()
+    {
+        // Íconos de Bootstrap Icons (asegúrate de tenerlos referenciados en tu layout)
+        return new()
+        {
+            new MiniTimeline.MiniStep { Key = "recibida",       Label = "Recibida",         Icon = "bi bi-inbox" },
+            new MiniTimeline.MiniStep { Key = "revision",       Label = "En revisión",      Icon = "bi bi-search" },
+            new MiniTimeline.MiniStep { Key = "aprob_super",    Label = "Sup. aprueba",     Icon = "bi bi-person-check" },
+            new MiniTimeline.MiniStep { Key = "aprob_almacen",  Label = "Almacén aprueba",  Icon = "bi bi-archive" },
+            new MiniTimeline.MiniStep { Key = "completada",     Label = "Completada",       Icon = "bi bi-check2-circle" },
+            new MiniTimeline.MiniStep { Key = "rechazada",      Label = "Rechazada",        Icon = "bi bi-x-circle" },
+        };
+    }
+
+    private List<RequestTimeline.TimelineStep> BuildRequestSteps()
+    {
+        // Si tienes timestamps reales por cada estado, sustitúyelos aquí
+        DateTime? tsRecib = Seleccionada?.Fecha.AddMinutes(-5);
+        DateTime? tsRev   = Seleccionada?.Fecha.AddMinutes(-2);
+        DateTime? tsSup   = (Seleccionada?.Estado >= EstadoSolicitud.AprobSupervisor) ? Seleccionada?.Fecha.AddMinutes(30) : null;
+        DateTime? tsAlm   = (Seleccionada?.Estado >= EstadoSolicitud.AprobAlmacen) ? Seleccionada?.Fecha.AddMinutes(60) : null;
+        DateTime? tsComp  = (Seleccionada?.Estado == EstadoSolicitud.Completada) ? Seleccionada?.Fecha.AddMinutes(120) : null;
+        DateTime? tsRech  = (Seleccionada?.Estado == EstadoSolicitud.Rechazada) ? Seleccionada?.Fecha.AddMinutes(15) : null;
+
+        return new()
+        {
+            new RequestTimeline.TimelineStep { Key = "recibida",      Label = "Recibida",         Icon="bi bi-inbox",           Timestamp = tsRecib },
+            new RequestTimeline.TimelineStep { Key = "revision",      Label = "En revisión",      Icon="bi bi-search",          Timestamp = tsRev },
+            new RequestTimeline.TimelineStep { Key = "aprob_super",   Label = "Aprob. supervisor",Icon="bi bi-person-check",    Timestamp = tsSup },
+            new RequestTimeline.TimelineStep { Key = "aprob_almacen", Label = "Aprob. almacén",   Icon="bi bi-archive",         Timestamp = tsAlm },
+            new RequestTimeline.TimelineStep { Key = "completada",    Label = "Completada",       Icon="bi bi-check2-circle",   Timestamp = tsComp },
+            new RequestTimeline.TimelineStep { Key = "rechazada",     Label = "Rechazada",        Icon="bi bi-x-circle",        Timestamp = tsRech },
+        };
+    }
+
+    private static string StatusToKey(EstadoSolicitud e) => e switch
+    {
+        EstadoSolicitud.Recibida       => "recibida",
+        EstadoSolicitud.Revision       => "revision",
+        EstadoSolicitud.AprobSupervisor=> "aprob_super",
+        EstadoSolicitud.AprobAlmacen   => "aprob_almacen",
+        EstadoSolicitud.Completada     => "completada",
+        EstadoSolicitud.Rechazada      => "rechazada",
+        _ => "recibida"
+    };
+
+    private static string EstadoTexto(EstadoSolicitud e) => e switch
+    {
+        EstadoSolicitud.Recibida        => "Recibida",
+        EstadoSolicitud.Revision        => "En revisión",
+        EstadoSolicitud.AprobSupervisor => "Aprob. supervisor",
+        EstadoSolicitud.AprobAlmacen    => "Aprob. almacén",
+        EstadoSolicitud.Completada      => "Completada",
+        EstadoSolicitud.Rechazada       => "Rechazada",
+        _ => e.ToString()
+    };
+
+    private static string EstadoBadgeClass(EstadoSolicitud e) => e switch
+    {
+        EstadoSolicitud.Recibida        => "text-bg-secondary",
+        EstadoSolicitud.Revision        => "text-bg-info",
+        EstadoSolicitud.AprobSupervisor => "text-bg-primary",
+        EstadoSolicitud.AprobAlmacen    => "text-bg-warning",
+        EstadoSolicitud.Completada      => "text-bg-success",
+        EstadoSolicitud.Rechazada       => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    // ============
+    // Modelos
+    // ============
+    public class SolicitudDto
+    {
+        public string Codigo { get; set; } = "";
+        public DateTime Fecha { get; set; } = DateTime.Now;
+        public string Tecnico { get; set; } = "";
+        public string? Resumen { get; set; }
+        public EstadoSolicitud Estado { get; set; } = EstadoSolicitud.Recibida;
+    }
+
+    public enum EstadoSolicitud
+    {
+        Recibida = 0,
+        Revision = 1,
+        AprobSupervisor = 2,
+        AprobAlmacen = 3,
+        Completada = 4,
+        Rechazada = 5
+    }
+}
